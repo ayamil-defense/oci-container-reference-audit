@@ -132,7 +132,7 @@ JSON report v1 has these fixed keys: `report_version`, `tool_version`, `policy`,
 
 ## Safe operation and limitations
 
-- Supply only an authorized local file assembled for this audit, in a trusted directory not writable by untrusted actors. The program checks terminal-file type, refuses reparse points/symlinks and non-regular files, checks file identity/size/metadata before and after the read, bounds bytes, and rejects URI/UNC/device namespace paths. Parent directories, mounted/network-mapped drives, and underlying filesystem integrity are your responsibility; metadata checks are best-effort and not an adversarial-filesystem sandbox.
+- Supply only an authorized local file assembled for this audit, in a trusted directory not writable by untrusted actors. The program checks terminal-file type, refuses reparse points/symlinks and non-regular files, checks file identity/size/modification metadata before and after the read (POSIX metadata-change time additionally checked where meaningful), bounds bytes, and rejects URI/UNC/device namespace paths. Parent directories, mounted/network-mapped drives, and underlying filesystem integrity are your responsibility; metadata checks are best-effort and not an adversarial-filesystem sandbox.
 - The local JSON parser rejects duplicate keys, huge integers, unsupported schema, excessive nesting, oversize data and empty inventories. Ordinal finding output is bounded even when all entries fail.
 - No network, subprocess execution, runtime inspection, environment/credential discovery, tag resolution, recursive files, remediation or image verification is performed. No actual image content is read or fetched.
 - An ordinal-only report is not a security verdict and may still reveal inventory size or policy-gap counts. Handle it with suitable access controls.
@@ -168,6 +168,7 @@ This is an independently written conservative audit, informed by the public spec
 
 - [Distribution reference grammar](https://github.com/distribution/reference/blob/main/reference.go)
 - [Open Container Initiative image descriptor, digest syntax and registered algorithms](https://github.com/opencontainers/image-spec/blob/main/descriptor.md)
+- [Python 3.13 file metadata documentation](https://docs.python.org/3.13/library/os.html#os.stat_result) (platform-specific stat semantics)
 
 ## Project
 

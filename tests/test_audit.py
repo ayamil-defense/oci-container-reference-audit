@@ -349,7 +349,7 @@ class CLITests(unittest.TestCase):
     def test_passing_inventory(self):
         self.path.write_bytes(inventory([{"reference":SYN+"@sha256:"+D256}]))
         result=self.execute(str(self.path))
-        self.assertEqual(result.returncode,0)
+        self.assertEqual(result.returncode,0,result.stderr)
         self.assertIn("Passing: 1",result.stdout)
         self.assertEqual(result.stderr,"")
 
@@ -366,9 +366,16 @@ class CLITests(unittest.TestCase):
 
     def test_policies_cli(self):
         self.path.write_bytes(inventory([{"reference":SYN+":v1@sha512:"+D512}]))
-        self.assertEqual(self.execute(str(self.path)).returncode,1)
-        self.assertEqual(self.execute(str(self.path),"--digest-policy","registered").returncode,0)
-        self.assertEqual(self.execute(str(self.path),"--digest-policy","registered","--digest-only").returncode,1)
+        for args, expected in (((),1),(("--digest-policy","registered"),0),(("--digest-policy","registered","--digest-only"),1)):
+            result=self.execute(str(self.path),*args)
+            self.assertEqual(result.returncode,expected,result.stderr)
+
+    def test_repeated_fresh_file_cli(self):
+        for _ in range(8):
+            self.path.write_bytes(inventory([{"reference":SYN+"@sha256:"+D256}]))
+            result=self.execute(str(self.path),"--format","json")
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(json.loads(result.stdout)["passing"],1)
 
     def test_schema_error_sanitized(self):
         self.path.write_text('{"schema_version":1,"images":[{"synthetic-secret-value":"secret"}]}',encoding="utf-8")

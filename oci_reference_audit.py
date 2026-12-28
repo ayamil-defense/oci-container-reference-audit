@@ -78,7 +78,11 @@ def _identity(st: os.stat_result) -> tuple[int, int]:
     return st.st_dev, st.st_ino
 
 
-def _stamp(st: os.stat_result) -> tuple[int, int, int]:
+def _stamp(st: os.stat_result) -> tuple[int, ...]:
+    # On Windows st_ctime is creation time on current Python versions, not
+    # POSIX metadata-change time; omit it consistently from the snapshot.
+    if os.name == "nt":
+        return st.st_size, st.st_mtime_ns
     return st.st_size, st.st_mtime_ns, st.st_ctime_ns
 
 
