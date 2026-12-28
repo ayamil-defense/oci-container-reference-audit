@@ -1,0 +1,27 @@
+# Operating guide
+
+## 1. Prepare a small, explicit inventory
+
+On your own authorized workstation, manually export or assemble only the named image-reference strings you intend to review into the versioned JSON format described in the main README. Do not provide Docker config, credential stores, arbitrary scripts, logs, secrets, deployment YAML, untrusted archives or files containing unrelated details. The program intentionally has no discovery or import capability. Choose a trusted local directory and ordinary regular file, not a shared drive, network path, symlink or directory that another person can modify during the audit.
+
+A missing reference can be represented as an absent key, null or empty string so the audit records the missing value. Unknown schema fields are rejected. Keep the ordinal alongside your own inventory separately; the report deliberately includes only entry numbers and categories.
+
+## 2. Decide the policy
+
+Default policy accepts only syntactically valid SHA-256 digest references, optionally alongside a tag. Specify `--digest-only` to reject tag+digest forms. The `--digest-policy registered` option additionally permits lowercase SHA-512 and BLAKE3 digests of their registered lengths. These are syntax checks, not a statement that a particular registry, runtime or tool accepts those algorithms.
+
+## 3. Run and interpret
+
+```sh
+python oci_reference_audit.py examples/findings.json --format json --report-limit 100
+```
+
+Return code 0 means all inventory entries meet this narrow syntactic policy. Code 1 means one or more findings; review categories and ordinals in the report against your own inventory. Code 2 means the input or command was not successfully audited. Do not treat code 2, an empty inventory or a partial output file as evidence of compliance. The report detail cap never changes totals or exit code.
+
+## 4. Handle findings with your approved process
+
+Record the decision and consult the inventory owner or your existing organizational procedure. Obtain independent verification of content digests, signatures, provenance, publisher and compatibility through approved means. This utility does not fetch, verify or rewrite anything, does not issue guidance for a specific image, and cannot determine whether a syntactically valid digest exists or whether deployment is safe.
+
+## 5. Keep reports private as appropriate
+
+Ordinals, categories and aggregate counts omit reference values, paths, registry names and digests, but may still reveal inventory size or policy gaps. Share only with authorized recipients. The utility itself writes to standard output/error; shell redirection is under your control.
