@@ -378,7 +378,8 @@ def audit(references: Sequence[str | None], policy: Policy = Policy(), report_li
     return {
         "report_version": 2,
         "tool_version": VERSION,
-        "policy": {"digest_policy": policy.digest_policy, "digest_only": policy.digest_only,\n                   "consistent_tag_digests": policy.consistent_tag_digests},
+        "policy": {"digest_policy": policy.digest_policy, "digest_only": policy.digest_only,
+                   "consistent_tag_digests": policy.consistent_tag_digests},
         "entries": len(references),
         "passing": len(references) - failed,
         "failing": failed,
@@ -392,7 +393,8 @@ def render_text(report: dict[str, Any]) -> str:
     policy = report["policy"]
     lines = [
         "OCI Container Reference Audit " + VERSION,
-        "Policy: " + policy["digest_policy"] + ("; digest-only" if policy["digest_only"] else "; tag+digest accepted")\n        + ("; consistent tag digests" if policy["consistent_tag_digests"] else ""),
+        "Policy: " + policy["digest_policy"] + ("; digest-only" if policy["digest_only"] else "; tag+digest accepted")
+        + ("; consistent tag digests" if policy["consistent_tag_digests"] else ""),
         f"Entries: {report['entries']}  Passing: {report['passing']}  Failing: {report['failing']}",
     ]
     for code in CODES:
@@ -430,7 +432,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("inventory", help="explicit local JSON inventory file")
     parser.add_argument("--digest-policy", choices=("sha256", "registered"), default="sha256", help="accepted registered digest algorithms")
     parser.add_argument("--digest-only", action="store_true", help="disallow tag+digest references")
-    parser.add_argument("--consistent-tag-digests", action="store_true",\n                        help="reject conflicting accepted digests for the exact same explicit name:tag and algorithm")\n    parser.add_argument("--format", choices=("text", "json"), default="text", help="report format")
+    parser.add_argument("--consistent-tag-digests", action="store_true",
+                        help="reject conflicting accepted digests for the exact same explicit name:tag and algorithm")
+    parser.add_argument("--format", choices=("text", "json"), default="text", help="report format")
     parser.add_argument("--report-limit", type=_report_limit, default=DEFAULT_REPORT_LIMIT, help="max ordinal findings, 1–1000 (default 100)")
     parser.add_argument("--version", action="version", version=VERSION)
     args = parser.parse_args(argv)
