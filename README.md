@@ -1,6 +1,6 @@
 # OCI Container Reference Audit
 
-**Offline declarative image-reference policy inspection** · Ayamil Defense · v1.0.0
+**Offline declarative image-reference policy inspection** · Ayamil Defense · v1.1.0
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776ab?style=flat-square) ![Dependencies](https://img.shields.io/badge/Dependencies-stdlib%20only-22863a?style=flat-square) ![Scope](https://img.shields.io/badge/Scope-offline%20inspection-17263f?style=flat-square) [![Tests](https://github.com/ayamil-defense/oci-container-reference-audit/actions/workflows/tests.yml/badge.svg)](https://github.com/ayamil-defense/oci-container-reference-audit/actions/workflows/tests.yml)
 
@@ -21,7 +21,7 @@ It complements — rather than substitutes for — a separate, approved image in
 | Input | One local regular UTF-8 JSON file, explicitly supplied |
 | Default policy | Syntactically valid lowercase `sha256` digest |
 | Registered policy | Also allows syntactically valid registered `sha512` and `blake3` digests |
-| Tag + digest | Accepted by default; opt-in `--digest-only` rejects the combination |
+| Cross-entry tag consistency | Opt-in checks conflicting accepted digests for identical literal name:tag and algorithm |\n| Tag + digest | Accepted by default; opt-in `--digest-only` rejects the combination |
 | Output | Deterministic text or structured JSON counts and 1-based inventory-entry ordinals |
 | Boundaries | 1 MiB input, 10,000 entries, max structural depth 8, max reference 512 ASCII characters, max reported findings 1–1000 |
 | Dependencies | Python standard library only |
@@ -88,9 +88,19 @@ For explicit hosts the syntax check allows DNS labels, valid dotted IPv4 and bra
 | `INVALID_REFERENCE` | Outside the accepted named-reference subset or malformed digest | finding |
 | `UNSUPPORTED_DIGEST` | Digest algorithm is not recognized by this tool | finding |
 | `DIGEST_POLICY_VIOLATION` | Recognized, well-formed digest excluded by selected policy | finding |
-| `TAG_WITH_DIGEST_NOT_ALLOWED` | Tag + digest rejected by explicit digest-only policy | finding |
+| `TAG_DIGEST_CONFLICT` | Same literal name:tag and algorithm has multiple accepted digest values in this inventory | finding only when enabled |\n| `TAG_WITH_DIGEST_NOT_ALLOWED` | Tag + digest rejected by explicit digest-only policy | finding |
 
 Under the registered policy, supported digest algorithms are `sha256` (64 lowercase hex), `sha512` (128 lowercase hex) and `blake3` (64 lowercase hex). This tool validates *text* only. It does not calculate these digests over image bytes, confirm the algorithms are supported by your runtime or determine what a runtime actually pulls. Other algorithms are findings even if an external client would support them.
+
+### Cross-entry consistency (new in v1.1.0)
+
+`--consistent-tag-digests` compares only entries that otherwise pass as `PINNED_WITH_TAG`. Every entry in a conflicting group is marked, including repeated copies. Identical digests pass. The comparison key is the exact literal name and explicit tag, plus the digest algorithm. Different tags, registry spellings, default namespace aliases, or digest algorithms are not assumed equivalent. Invalid, unpinned or policy-rejected entries keep their original finding. No content identity, tag resolution or registry lookup occurs. The check does not compare untagged digest pins.
+
+```sh
+python oci_reference_audit.py examples/tag-conflicts.json --consistent-tag-digests --format json
+```
+
+This example exits 1 when the check is enabled and 0 under the original default policy. The ordinal-only output avoids exposing any image names or hash values.
 
 ### Policy examples
 
@@ -128,7 +138,7 @@ The failing synthetic inventory has eight entries: one passes the default SHA-25
 python oci_reference_audit.py examples/findings.json --format json --report-limit 2
 ```
 
-JSON report v1 has these fixed keys: `report_version`, `tool_version`, `policy`, `entries`, `passing`, `failing`, `counts` (every code, including zero counts), `findings` (only failing entries and their ordinal/code), and `omitted_findings`. The exact same input and policy produce identical reports. Reports intentionally omit the file path, image reference, digest and registry, even when a malformed entry contains unexpected text.
+JSON report v2 (adds the policy boolean and conflict count to v1; consumers should check `report_version`) has these fixed keys: `report_version`, `tool_version`, `policy`, `entries`, `passing`, `failing`, `counts` (every code, including zero counts), `findings` (only failing entries and their ordinal/code), and `omitted_findings`. The exact same input and policy produce identical reports. Reports intentionally omit the file path, image reference, digest and registry, even when a malformed entry contains unexpected text.
 
 ## Safe operation and limitations
 
@@ -145,7 +155,7 @@ See [the operating guide](docs/OPERATING-GUIDE.md) for an audit workflow.
 ```
 oci_reference_audit.py         Offline CLI and parser
 tests/test_audit.py            Synthetic unit and CLI integration cases
-examples/passing.json         Default policy passes
+examples/tag-conflicts.json   Opt-in consistency finding\nexamples/passing.json         Default policy passes
 examples/findings.json        Default policy intentionally finds issues
 examples/registered.json      Alternate registered digest example
 docs/OPERATING-GUIDE.md        Safe operator workflow

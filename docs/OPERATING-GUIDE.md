@@ -25,3 +25,8 @@ Record the decision and consult the inventory owner or your existing organizatio
 ## 5. Keep reports private as appropriate
 
 Ordinals, categories and aggregate counts omit reference values, paths, registry names and digests, but may still reveal inventory size or policy gaps. Share only with authorized recipients. The utility itself writes to standard output/error; shell redirection is under your control.
+
+
+## Optional cross-entry consistency
+
+Run `python oci_reference_audit.py examples/tag-conflicts.json --consistent-tag-digests --format json` to practice the new policy. Compare each flagged ordinal back to the original authorized inventory. All otherwise accepted rows for the exact same literal name:tag and algorithm are flagged if two or more digest values differ. Identical rows and different algorithms are not contradictions; aliases are not normalized. This does not tell you which digest is correct. Reconcile the declaration through your approved inventory owner, not by blindly selecting a digest or fetching an image.

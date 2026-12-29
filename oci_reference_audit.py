@@ -15,7 +15,7 @@ import stat
 import sys
 from typing import Any, Sequence
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 MAX_BYTES = 1 << 20
 MAX_ENTRIES = 10_000
 MAX_DEPTH = 8
@@ -47,6 +47,7 @@ CODES = (
     "UNSUPPORTED_DIGEST",
     "DIGEST_POLICY_VIOLATION",
     "TAG_WITH_DIGEST_NOT_ALLOWED",
+    "TAG_DIGEST_CONFLICT",
 )
 
 
@@ -62,9 +63,10 @@ class InputError(Exception):
 class Policy:
     digest_policy: str = "sha256"
     digest_only: bool = False
+    consistent_tag_digests: bool = False
 
     def __post_init__(self) -> None:
-        if self.digest_policy not in {"sha256", "registered"} or type(self.digest_only) is not bool:
+        if self.digest_policy not in {"sha256", "registered"} or type(self.digest_only) is not bool or type(self.consistent_tag_digests) is not bool:
             raise ValueError("invalid policy")
 
 
@@ -343,20 +345,40 @@ def audit(references: Sequence[str | None], policy: Policy = Policy(), report_li
         raise ValueError("invalid report limit")
     if not 1 <= len(references) <= MAX_ENTRIES:
         raise ValueError("invalid reference count")
+    # Compare only previously passing named, explicitly tagged references.
+    # Scope is exact literal name:tag and the same digest algorithm; no aliases.
+    classifications = [classify_reference(reference, policy) for reference in references]
+    if policy.consistent_tag_digests:
+        first_values: dict[tuple[str, str], str] = {}
+        conflicts: set[tuple[str, str]] = set()
+        tagged: list[tuple[int, tuple[str, str]]] = []
+        for offset, (reference, code) in enumerate(zip(references, classifications)):
+            if code != "PINNED_WITH_TAG" or reference is None:
+                continue
+            named, digest = reference.split("@", 1)
+            algorithm, value = digest.split(":", 1)
+            key = (named, algorithm)
+            prior = first_values.setdefault(key, value)
+            if prior != value:
+                conflicts.add(key)
+            tagged.append((offset, key))
+        for offset, key in tagged:
+            if key in conflicts:
+                classifications[offset] = "TAG_DIGEST_CONFLICT"
+
     counts: Counter[str] = Counter()
     findings: list[dict[str, Any]] = []
     failed = 0
-    for ordinal, reference in enumerate(references, 1):
-        code = classify_reference(reference, policy)
+    for ordinal, code in enumerate(classifications, 1):
         counts[code] += 1
         if code not in PASS_CODES:
             failed += 1
             if len(findings) < report_limit:
                 findings.append({"entry": ordinal, "code": code})
     return {
-        "report_version": 1,
+        "report_version": 2,
         "tool_version": VERSION,
-        "policy": {"digest_policy": policy.digest_policy, "digest_only": policy.digest_only},
+        "policy": {"digest_policy": policy.digest_policy, "digest_only": policy.digest_only,\n                   "consistent_tag_digests": policy.consistent_tag_digests},
         "entries": len(references),
         "passing": len(references) - failed,
         "failing": failed,
@@ -370,7 +392,7 @@ def render_text(report: dict[str, Any]) -> str:
     policy = report["policy"]
     lines = [
         "OCI Container Reference Audit " + VERSION,
-        "Policy: " + policy["digest_policy"] + ("; digest-only" if policy["digest_only"] else "; tag+digest accepted"),
+        "Policy: " + policy["digest_policy"] + ("; digest-only" if policy["digest_only"] else "; tag+digest accepted")\n        + ("; consistent tag digests" if policy["consistent_tag_digests"] else ""),
         f"Entries: {report['entries']}  Passing: {report['passing']}  Failing: {report['failing']}",
     ]
     for code in CODES:
@@ -408,13 +430,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("inventory", help="explicit local JSON inventory file")
     parser.add_argument("--digest-policy", choices=("sha256", "registered"), default="sha256", help="accepted registered digest algorithms")
     parser.add_argument("--digest-only", action="store_true", help="disallow tag+digest references")
-    parser.add_argument("--format", choices=("text", "json"), default="text", help="report format")
+    parser.add_argument("--consistent-tag-digests", action="store_true",\n                        help="reject conflicting accepted digests for the exact same explicit name:tag and algorithm")\n    parser.add_argument("--format", choices=("text", "json"), default="text", help="report format")
     parser.add_argument("--report-limit", type=_report_limit, default=DEFAULT_REPORT_LIMIT, help="max ordinal findings, 1–1000 (default 100)")
     parser.add_argument("--version", action="version", version=VERSION)
     args = parser.parse_args(argv)
     try:
         refs = parse_inventory(read_inventory_file(args.inventory))
-        report = audit(refs, Policy(args.digest_policy, args.digest_only), args.report_limit)
+        report = audit(refs, Policy(args.digest_policy, args.digest_only, args.consistent_tag_digests), args.report_limit)
     except InputError as exc:
         print("error: " + exc.code, file=sys.stderr)
         return 2

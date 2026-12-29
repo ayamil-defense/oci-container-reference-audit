@@ -2,6 +2,12 @@
 
 All notable changes are documented here.
 
+## 1.1.0 — 2026-12-29
+
+- Add opt-in exact literal tagged-name digest consistency audit, grouping by digest algorithm and marking all contradictory accepted entries.
+- Preserve default classifications and bounded ordinal-only findings; report schema v2 adds the policy flag and count.
+- Document the offline comparison boundaries and add synthetic CLI and regression tests.
+
 ## 1.0.0 — 2026-12-28
 
 - Initial offline reference audit for an explicit bounded versioned JSON inventory.
