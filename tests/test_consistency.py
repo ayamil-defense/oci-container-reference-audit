@@ -27,7 +27,7 @@ class ConsistencyTests(unittest.TestCase):
         self.assertEqual(r["findings"], [
             {"entry": i, "code": "TAG_DIGEST_CONFLICT"} for i in (1, 3, 4)
         ])
-        self.assertEqual(r["report_version"], 2)
+        self.assertEqual(r["report_version"], 3)
 
     def test_identical_values_pass(self):
         self.assertEqual(tool.audit([ref("v1"), ref("v1")], POLICY)["passing"], 2)

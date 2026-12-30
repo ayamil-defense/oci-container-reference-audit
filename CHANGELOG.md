@@ -2,6 +2,13 @@
 
 All notable changes are documented here.
 
+## 1.2.0 — 2026-12-30
+
+- Add opt-in explicit registry declaration policy for otherwise passing digest pins.
+- Reuse the documented registry-marker grammar without resolving or normalizing host names.
+- Report schema v3 adds the policy boolean and finding code; default reference classifications remain unchanged.
+- Add synthetic CLI and regression tests for literal hosts, policy precedence, composition and bounded/private output.
+
 ## 1.1.0 — 2026-12-29
 
 - Add opt-in exact literal tagged-name digest consistency audit, grouping by digest algorithm and marking all contradictory accepted entries.

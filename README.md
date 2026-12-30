@@ -1,6 +1,6 @@
 # OCI Container Reference Audit
 
-**Offline declarative image-reference policy inspection** · Ayamil Defense · v1.1.0
+**Offline declarative image-reference policy inspection** · Ayamil Defense · v1.2.0
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776ab?style=flat-square) ![Dependencies](https://img.shields.io/badge/Dependencies-stdlib%20only-22863a?style=flat-square) ![Scope](https://img.shields.io/badge/Scope-offline%20inspection-17263f?style=flat-square) [![Tests](https://github.com/ayamil-defense/oci-container-reference-audit/actions/workflows/tests.yml/badge.svg)](https://github.com/ayamil-defense/oci-container-reference-audit/actions/workflows/tests.yml)
 
@@ -21,6 +21,7 @@ It complements — rather than substitutes for — a separate, approved image in
 | Input | One local regular UTF-8 JSON file, explicitly supplied |
 | Default policy | Syntactically valid lowercase `sha256` digest |
 | Registered policy | Also allows syntactically valid registered `sha512` and `blake3` digests |
+| Explicit registry | Opt-in requirement for otherwise policy-passing digest pins |
 | Cross-entry tag consistency | Opt-in checks conflicting accepted digests for identical literal name:tag and algorithm |
 | Tag + digest | Accepted by default; opt-in `--digest-only` rejects the combination |
 | Output | Deterministic text or structured JSON counts and 1-based inventory-entry ordinals |
@@ -89,6 +90,7 @@ For explicit hosts the syntax check allows DNS labels, valid dotted IPv4 and bra
 | `INVALID_REFERENCE` | Outside the accepted named-reference subset or malformed digest | finding |
 | `UNSUPPORTED_DIGEST` | Digest algorithm is not recognized by this tool | finding |
 | `DIGEST_POLICY_VIOLATION` | Recognized, well-formed digest excluded by selected policy | finding |
+| `EXPLICIT_REGISTRY_REQUIRED` | Otherwise passing digest pin has no literal registry host | opt-in finding |
 | `TAG_DIGEST_CONFLICT` | Same literal name:tag and algorithm has multiple accepted digest values in this inventory | finding only when enabled |
 | `TAG_WITH_DIGEST_NOT_ALLOWED` | Tag + digest rejected by explicit digest-only policy | finding |
 
@@ -103,6 +105,16 @@ python oci_reference_audit.py examples/tag-conflicts.json --consistent-tag-diges
 ```
 
 This example exits 1 when the check is enabled and 0 under the original default policy. The ordinal-only output avoids exposing any image names or hash values.
+
+### Explicit registry declaration (new in v1.2.0)
+
+`--require-explicit-registry` rejects otherwise policy-passing pins with hostless names such as `team/demo@sha256:…`. Supplying a literal explicit registry host reduces reliance on implicit registry defaults. It uses exactly the same host marker as the documented grammar: a slash-followed first component containing a dot, colon, bracket, or literal localhost (case-insensitive). Malformed hosts and earlier syntax/digest/tag policy findings retain their original codes. No DNS, registry or runtime resolution occurs, and an explicit host is not evidence of trust or availability.
+
+```sh
+python oci_reference_audit.py examples/registry-policy.json --require-explicit-registry --format json
+```
+
+The synthetic example exits 0 under defaults and 1 with the new flag; two hostless entries fail. If cross-entry consistency is enabled too, it compares only the remaining otherwise passing tagged rows.
 
 ### Policy examples
 
@@ -120,6 +132,7 @@ The first synthetic inventory satisfies the registered digest-only policy. The s
 | `inventory` | Explicit local JSON path |
 | `--digest-policy sha256\|registered` | Select syntactically accepted registered algorithms |
 | `--digest-only` | Reject tag+digest forms |
+| `--require-explicit-registry` | Reject otherwise passing pins that use an implicit registry |
 | `--consistent-tag-digests` | Reject conflicting accepted digests for the exact literal name:tag and algorithm |
 | `--format text\|json` | Output format |
 | `--report-limit 1..1000` | Maximum ordinal detail (default 100); totals unaffected |
@@ -141,7 +154,7 @@ The failing synthetic inventory has eight entries: one passes the default SHA-25
 python oci_reference_audit.py examples/findings.json --format json --report-limit 2
 ```
 
-JSON report v2 is emitted even when the optional consistency policy is off. It adds the policy boolean and conflict count to v1; consumers should check `report_version`. JSON report v2 has these fixed keys: `report_version`, `tool_version`, `policy`, `entries`, `passing`, `failing`, `counts` (every code, including zero counts), `findings` (only failing entries and their ordinal/code), and `omitted_findings`. The exact same input and policy produce identical reports. Reports intentionally omit the file path, image reference, digest and registry, even when a malformed entry contains unexpected text.
+JSON report v3 is emitted even when the optional policies are off. It adds `require_explicit_registry` and the `EXPLICIT_REGISTRY_REQUIRED` count to v2; consumers should check `report_version`. JSON report v3 has these fixed keys: `report_version`, `tool_version`, `policy`, `entries`, `passing`, `failing`, `counts` (every code, including zero counts), `findings` (only failing entries and their ordinal/code), and `omitted_findings`. The exact same input and policy produce identical reports. Reports intentionally omit the file path, image reference, digest and registry, even when a malformed entry contains unexpected text.
 
 ## Safe operation and limitations
 
@@ -158,6 +171,7 @@ See [the operating guide](docs/OPERATING-GUIDE.md) for an audit workflow.
 ```
 oci_reference_audit.py         Offline CLI and parser
 tests/test_audit.py            Synthetic unit and CLI integration cases
+examples/registry-policy.json Opt-in explicit registry finding
 examples/tag-conflicts.json   Opt-in consistency finding
 examples/passing.json         Default policy passes
 examples/findings.json        Default policy intentionally finds issues

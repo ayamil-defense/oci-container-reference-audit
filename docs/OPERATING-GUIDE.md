@@ -30,3 +30,8 @@ Ordinals, categories and aggregate counts omit reference values, paths, registry
 ## Optional cross-entry consistency
 
 Run `python oci_reference_audit.py examples/tag-conflicts.json --consistent-tag-digests --format json` to practice the new policy. Compare each flagged ordinal back to the original authorized inventory. All otherwise accepted rows for the exact same literal name:tag and algorithm are flagged if two or more digest values differ. Identical rows and different algorithms are not contradictions; aliases are not normalized. This does not tell you which digest is correct. Reconcile the declaration through your approved inventory owner, not by blindly selecting a digest or fetching an image.
+
+
+## Optional explicit registry policy
+
+Use `python oci_reference_audit.py examples/registry-policy.json --require-explicit-registry --format json` to inspect synthetic hostless pins. The option reports declarations that otherwise pass syntax and digest policy but lack the documented literal registry marker. Resolve ownership and registry configuration through your approved inventory owner. This audit does not select a registry, rewrite declarations, resolve names or verify trust. A reported ordinal is a review point, not an instruction to download anything.
