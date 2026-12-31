@@ -35,3 +35,6 @@ Run `python oci_reference_audit.py examples/tag-conflicts.json --consistent-tag-
 ## Optional explicit registry policy
 
 Use `python oci_reference_audit.py examples/registry-policy.json --require-explicit-registry --format json` to inspect synthetic hostless pins. The option reports declarations that otherwise pass syntax and digest policy but lack the documented literal registry marker. Resolve ownership and registry configuration through your approved inventory owner. This audit does not select a registry, rewrite declarations, resolve names or verify trust. A reported ordinal is a review point, not an instruction to download anything.
+
+### Literal registry allowlist
+Repeat `--allow-registry registry.example.invalid` up to 32 declarations (valid explicit literal host/port only). Otherwise policy-passing references must use one of the exact literal hosts, including identical case and explicit port spelling. No resolution, normalization, network, or inferred trust; the report includes only a count of unique configured hosts, not their value. Failure is `REGISTRY_NOT_ALLOWED`; the existing syntax/digest/explicit-registry gates precede it. Report v4 adds these fields.

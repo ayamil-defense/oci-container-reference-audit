@@ -15,7 +15,7 @@ import stat
 import sys
 from typing import Any, Sequence
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 MAX_BYTES = 1 << 20
 MAX_ENTRIES = 10_000
 MAX_DEPTH = 8
@@ -49,6 +49,7 @@ CODES = (
     "TAG_WITH_DIGEST_NOT_ALLOWED",
     "TAG_DIGEST_CONFLICT",
     "EXPLICIT_REGISTRY_REQUIRED",
+    "REGISTRY_NOT_ALLOWED",
 )
 
 
@@ -66,10 +67,13 @@ class Policy:
     digest_only: bool = False
     consistent_tag_digests: bool = False
     require_explicit_registry: bool = False
+    allowed_registries: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.digest_policy not in {"sha256", "registered"} or type(self.digest_only) is not bool or type(self.consistent_tag_digests) is not bool or type(self.require_explicit_registry) is not bool:
             raise ValueError("invalid policy")
+        if type(self.allowed_registries) is not tuple or len(self.allowed_registries) > 32 or any(type(host) is not str or not _valid_registry(host) or not _has_explicit_registry(host + "/example") for host in self.allowed_registries):
+            raise ValueError("invalid registry allowlist")
 
 
 def _is_regular(st: os.stat_result) -> bool:
@@ -343,6 +347,8 @@ def classify_reference(reference: str | None, policy: Policy = Policy()) -> str:
         return "TAG_WITH_DIGEST_NOT_ALLOWED"
     if policy.require_explicit_registry and not _has_explicit_registry(name):
         return "EXPLICIT_REGISTRY_REQUIRED"
+    if policy.allowed_registries and (not _has_explicit_registry(name) or name.partition("/")[0] not in policy.allowed_registries):
+        return "REGISTRY_NOT_ALLOWED"
     return "PINNED_WITH_TAG" if tag is not None else "PINNED"
 
 
@@ -383,11 +389,12 @@ def audit(references: Sequence[str | None], policy: Policy = Policy(), report_li
             if len(findings) < report_limit:
                 findings.append({"entry": ordinal, "code": code})
     return {
-        "report_version": 3,
+        "report_version": 4,
         "tool_version": VERSION,
         "policy": {"digest_policy": policy.digest_policy, "digest_only": policy.digest_only,
                    "consistent_tag_digests": policy.consistent_tag_digests,
-                   "require_explicit_registry": policy.require_explicit_registry},
+                   "require_explicit_registry": policy.require_explicit_registry,
+                   "allowed_registry_count": len(set(policy.allowed_registries))},
         "entries": len(references),
         "passing": len(references) - failed,
         "failing": failed,
@@ -403,7 +410,8 @@ def render_text(report: dict[str, Any]) -> str:
         "OCI Container Reference Audit " + VERSION,
         "Policy: " + policy["digest_policy"] + ("; digest-only" if policy["digest_only"] else "; tag+digest accepted")
         + ("; consistent tag digests" if policy["consistent_tag_digests"] else "")
-        + ("; explicit registry required" if policy["require_explicit_registry"] else ""),
+        + ("; explicit registry required" if policy["require_explicit_registry"] else "")
+        + (f"; literal registry allowlist ({policy['allowed_registry_count']} entries)" if policy["allowed_registry_count"] else ""),
         f"Entries: {report['entries']}  Passing: {report['passing']}  Failing: {report['failing']}",
     ]
     for code in CODES:
@@ -445,13 +453,20 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help="reject conflicting accepted digests for the exact same explicit name:tag and algorithm")
     parser.add_argument("--require-explicit-registry", action="store_true",
                         help="reject otherwise policy-passing digest pins without a literal registry host")
+    parser.add_argument("--allow-registry", action="append", default=[], metavar="HOST[:PORT]",
+                        help="only permit passing pins for these exact literal registry hosts; repeat up to 32 times")
     parser.add_argument("--format", choices=("text", "json"), default="text", help="report format")
     parser.add_argument("--report-limit", type=_report_limit, default=DEFAULT_REPORT_LIMIT, help="max ordinal findings, 1–1000 (default 100)")
     parser.add_argument("--version", action="version", version=VERSION)
     args = parser.parse_args(argv)
     try:
+        policy = Policy(args.digest_policy, args.digest_only, args.consistent_tag_digests, args.require_explicit_registry, tuple(args.allow_registry))
+    except ValueError:
+        print("error: invalid_registry_allowlist", file=sys.stderr)
+        return 2
+    try:
         refs = parse_inventory(read_inventory_file(args.inventory))
-        report = audit(refs, Policy(args.digest_policy, args.digest_only, args.consistent_tag_digests, args.require_explicit_registry), args.report_limit)
+        report = audit(refs, policy, args.report_limit)
     except InputError as exc:
         print("error: " + exc.code, file=sys.stderr)
         return 2

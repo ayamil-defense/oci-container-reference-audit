@@ -2,6 +2,12 @@
 
 All notable changes are documented here.
 
+## 1.3.0 — 2026-12-31
+
+- Add optional exact-literal registry allowlist (up to 32 explicit entries) for otherwise passing digest pins; no normalization, lookups, registry access or policy value disclosure.
+- Report v4 adds allowlist count and finding code with deterministic bounded ordinal findings. Ordinary classification, exit codes and offline limitations preserved.
+- Add synthetic tests for literal case/port semantics, invalid values, IPv6, privacy, and composition with existing policies.
+
 ## 1.2.0 — 2026-12-30
 
 - Add opt-in explicit registry declaration policy for otherwise passing digest pins.

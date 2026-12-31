@@ -1,6 +1,6 @@
 # OCI Container Reference Audit
 
-**Offline declarative image-reference policy inspection** · Ayamil Defense · v1.2.0
+**Offline declarative image-reference policy inspection** · Ayamil Defense · v1.3.0
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776ab?style=flat-square) ![Dependencies](https://img.shields.io/badge/Dependencies-stdlib%20only-22863a?style=flat-square) ![Scope](https://img.shields.io/badge/Scope-offline%20inspection-17263f?style=flat-square) [![Tests](https://github.com/ayamil-defense/oci-container-reference-audit/actions/workflows/tests.yml/badge.svg)](https://github.com/ayamil-defense/oci-container-reference-audit/actions/workflows/tests.yml)
 
@@ -90,6 +90,7 @@ For explicit hosts the syntax check allows DNS labels, valid dotted IPv4 and bra
 | `INVALID_REFERENCE` | Outside the accepted named-reference subset or malformed digest | finding |
 | `UNSUPPORTED_DIGEST` | Digest algorithm is not recognized by this tool | finding |
 | `DIGEST_POLICY_VIOLATION` | Recognized, well-formed digest excluded by selected policy | finding |
+| `REGISTRY_NOT_ALLOWED` | Otherwise passing pin without an exact literal allowed registry when configured | opt-in finding |
 | `EXPLICIT_REGISTRY_REQUIRED` | Otherwise passing digest pin has no literal registry host | opt-in finding |
 | `TAG_DIGEST_CONFLICT` | Same literal name:tag and algorithm has multiple accepted digest values in this inventory | finding only when enabled |
 | `TAG_WITH_DIGEST_NOT_ALLOWED` | Tag + digest rejected by explicit digest-only policy | finding |
@@ -106,7 +107,11 @@ python oci_reference_audit.py examples/tag-conflicts.json --consistent-tag-diges
 
 This example exits 1 when the check is enabled and 0 under the original default policy. The ordinal-only output avoids exposing any image names or hash values.
 
-### Explicit registry declaration (new in v1.2.0)
+### Literal registry allowlist (v1.3.0)
+
+Repeat `--allow-registry HOST[:PORT]` up to 32 times to require exact literal registry matches for otherwise policy-passing digest pins. Example: `python3 oci_reference_audit.py examples/passing.json --allow-registry registry.example.invalid --format json`. Hostless aliases, case changes and port changes are not normalized; the policy does not resolve, reach or enumerate hosts, nor prove registry ownership or image authenticity. Reports reveal only the unique count of configured hosts, never names. When combined, ordinary syntax/digest and explicit registry policy checks take precedence; rejected entries do not participate in tag-digest consistency. Invalid arguments exit 2 without printing their contents.
+
+### Explicit registry declaration (v1.2.0)
 
 `--require-explicit-registry` rejects otherwise policy-passing pins with hostless names such as `team/demo@sha256:…`. Supplying a literal explicit registry host reduces reliance on implicit registry defaults. It uses exactly the same host marker as the documented grammar: a slash-followed first component containing a dot, colon, bracket, or literal localhost (case-insensitive). Malformed hosts and earlier syntax/digest/tag policy findings retain their original codes. No DNS, registry or runtime resolution occurs, and an explicit host is not evidence of trust or availability.
 
@@ -154,7 +159,7 @@ The failing synthetic inventory has eight entries: one passes the default SHA-25
 python oci_reference_audit.py examples/findings.json --format json --report-limit 2
 ```
 
-JSON report v3 is emitted even when the optional policies are off. It adds `require_explicit_registry` and the `EXPLICIT_REGISTRY_REQUIRED` count to v2; consumers should check `report_version`. JSON report v3 has these fixed keys: `report_version`, `tool_version`, `policy`, `entries`, `passing`, `failing`, `counts` (every code, including zero counts), `findings` (only failing entries and their ordinal/code), and `omitted_findings`. The exact same input and policy produce identical reports. Reports intentionally omit the file path, image reference, digest and registry, even when a malformed entry contains unexpected text.
+JSON report v4 is emitted even when optional policies are off. It adds `allowed_registry_count` and the `REGISTRY_NOT_ALLOWED` count to v3; consumers should check `report_version`. JSON report v4 has these fixed keys: `report_version`, `tool_version`, `policy`, `entries`, `passing`, `failing`, `counts` (every code, including zero counts), `findings` (only failing entries and their ordinal/code), and `omitted_findings`. The exact same input and policy produce identical reports. Reports intentionally omit the file path, image reference, digest and registry, even when a malformed entry contains unexpected text.
 
 ## Safe operation and limitations
 
