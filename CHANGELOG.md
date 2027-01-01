@@ -2,6 +2,9 @@
 
 All notable changes are documented here.
 
+## 1.4.0 · 2027-01-01
+- Add opt-in literal repository-prefix policy for exact names or slash-separated descendants, with strict bounded input and no policy-value or reference disclosure. Report v5 adds an aggregate policy count and one fixed failure code; default classification and exit semantics are unchanged.
+
 ## 1.3.0 — 2026-12-31
 
 - Add optional exact-literal registry allowlist (up to 32 explicit entries) for otherwise passing digest pins; no normalization, lookups, registry access or policy value disclosure.

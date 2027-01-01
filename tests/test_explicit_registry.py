@@ -55,7 +55,7 @@ class ExplicitRegistryTests(unittest.TestCase):
         r = tool.audit(refs, tool.Policy(consistent_tag_digests=True, require_explicit_registry=True))
         self.assertEqual(r["counts"]["EXPLICIT_REGISTRY_REQUIRED"], 2)
         self.assertEqual(r["counts"]["TAG_DIGEST_CONFLICT"], 2)
-        self.assertEqual(r["report_version"], 4)
+        self.assertEqual(r["report_version"], 5)
         self.assertTrue(r["policy"]["require_explicit_registry"])
 
     def test_registered_algorithm(self):
