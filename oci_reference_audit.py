@@ -8,6 +8,7 @@ from collections import Counter
 from dataclasses import dataclass
 import ipaddress
 import json
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -15,7 +16,7 @@ import stat
 import sys
 from typing import Any, Sequence
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 MAX_BYTES = 1 << 20
 MAX_ENTRIES = 10_000
 MAX_DEPTH = 8
@@ -31,7 +32,7 @@ TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}", re.ASCII)
 PORT = re.compile(r"[0-9]{1,5}", re.ASCII)
 HEX_LOWER = re.compile(r"[a-f0-9]+", re.ASCII)
 DIGEST_LIKE = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:[-_+.][A-Za-z][A-Za-z0-9]*)*:[A-Za-z0-9=_-]+", re.ASCII)
-BARE_IMAGE_ID = re.compile(r"(?:sha256:)?[a-fA-F0-9]{64}", re.ASCII)
+BARE_IMAGE_ID = re.compile(r"(?:[a-fA-F0-9]{64}|[a-fA-F0-9]{128}|sha256:[a-fA-F0-9]{64}|sha512:[a-fA-F0-9]{128}|blake3:[a-fA-F0-9]{64})", re.ASCII)
 
 # Current OCI image descriptor registered algorithms: syntax only, no hashing of remote content.
 REGISTERED_DIGEST_LENGTH = {"sha256": 64, "sha512": 128, "blake3": 64}
@@ -436,11 +437,49 @@ def render_text(report: dict[str, Any]) -> str:
         lines.append(f"  {code}: {report['counts'][code]}")
     if report["findings"]:
         lines.append("Findings (1-based inventory entries, no reference text):")
-        lines.extend(f"  entry {row['entry']}: {row['code']}" for row in report["findings"])
+        lines.extend(f"  entry {row['entry']}: {row['code']}" +
+                     (f" — {row['advice']}" if "advice" in row else "")
+                     for row in report["findings"])
+    if "evidence" in report:
+        evidence = report["evidence"]
+        lines.append(f"Local inventory bytes: {evidence['bytes']}; SHA-256: {evidence['sha256']}")
     if report["omitted_findings"]:
         lines.append(f"Additional findings omitted: {report['omitted_findings']}")
     lines.append("Offline syntax and policy audit only; content, identity and runtime behavior are not verified.")
     return "\n".join(lines)
+
+
+# Fixed, local-only review guidance. No reference, path, selected policy value or
+# suggested replacement digest is interpolated into these messages.
+FINDING_ADVICE = {
+    "EXPLICIT_MUTABLE_TAG": "Review the approved immutable reference with the inventory owner.",
+    "LATEST_TAG": "Review the use of a mutable latest tag.",
+    "IMPLICIT_TAG": "Review the omitted tag or digest declaration.",
+    "MISSING_REFERENCE": "Supply the intended reference through your approved inventory process.",
+    "INVALID_REFERENCE": "Review the literal name, separators, tag and digest syntax.",
+    "UNSUPPORTED_DIGEST": "Review the digest algorithm against the documented accepted subset.",
+    "DIGEST_POLICY_VIOLATION": "Review whether the selected digest algorithm is permitted by policy.",
+    "TAG_WITH_DIGEST_NOT_ALLOWED": "Review the tag alongside the digest under the digest-only policy.",
+    "TAG_DIGEST_CONFLICT": "Reconcile conflicting literal declarations using approved provenance evidence.",
+    "EXPLICIT_REGISTRY_REQUIRED": "Review the missing literal registry declaration.",
+    "REGISTRY_NOT_ALLOWED": "Review the reference against the configured literal registry policy.",
+    "REPOSITORY_PREFIX_NOT_ALLOWED": "Review the reference against the configured literal repository prefix policy.",
+}
+
+
+def include_review_context(report: dict[str, Any], data: bytes, *,
+                           evidence: bool = False, explain: bool = False) -> dict[str, Any]:
+    """Attach optional bounded context to a complete local audit; no second read."""
+    if not evidence and not explain:
+        return report
+    result = dict(report, report_version=6)
+    if evidence:
+        result["evidence"] = {"algorithm": "sha256", "basis": "raw_local_inventory_bytes",
+                              "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    if explain:
+        result["findings"] = [dict(row, advice=FINDING_ADVICE[row["code"]])
+                              for row in report["findings"]]
+    return result
 
 
 class QuietParser(argparse.ArgumentParser):
@@ -477,6 +516,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help="require one literal repository path or descendant; repeat up to 32 times")
     parser.add_argument("--format", choices=("text", "json"), default="text", help="report format")
     parser.add_argument("--report-limit", type=_report_limit, default=DEFAULT_REPORT_LIMIT, help="max ordinal findings, 1–1000 (default 100)")
+    parser.add_argument("--include-evidence", action="store_true",
+                        help="include local inventory byte count and SHA-256 fingerprint")
+    parser.add_argument("--explain-findings", action="store_true",
+                        help="include fixed local review guidance for each displayed finding")
     parser.add_argument("--version", action="version", version=VERSION)
     args = parser.parse_args(argv)
     try:
@@ -489,8 +532,10 @@ def main(argv: Sequence[str] | None = None) -> int:
               else "error: invalid_registry_allowlist", file=sys.stderr)
         return 2
     try:
-        refs = parse_inventory(read_inventory_file(args.inventory))
-        report = audit(refs, policy, args.report_limit)
+        data = read_inventory_file(args.inventory)
+        refs = parse_inventory(data)
+        report = include_review_context(audit(refs, policy, args.report_limit), data,
+                                        evidence=args.include_evidence, explain=args.explain_findings)
     except InputError as exc:
         print("error: " + exc.code, file=sys.stderr)
         return 2

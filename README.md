@@ -1,6 +1,6 @@
 # OCI Container Reference Audit
 
-**Offline declarative image-reference policy inspection** · Ayamil Defense · v1.4.0
+**Offline declarative image-reference policy inspection** · Ayamil Defense · v1.5.0
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776ab?style=flat-square) ![Dependencies](https://img.shields.io/badge/Dependencies-stdlib%20only-22863a?style=flat-square) ![Scope](https://img.shields.io/badge/Scope-offline%20inspection-17263f?style=flat-square) [![Tests](https://github.com/ayamil-defense/oci-container-reference-audit/actions/workflows/tests.yml/badge.svg)](https://github.com/ayamil-defense/oci-container-reference-audit/actions/workflows/tests.yml)
 
@@ -24,7 +24,7 @@ It complements — rather than substitutes for — a separate, approved image in
 | Explicit registry | Opt-in requirement for otherwise policy-passing digest pins |
 | Cross-entry tag consistency | Opt-in checks conflicting accepted digests for identical literal name:tag and algorithm |
 | Tag + digest | Accepted by default; opt-in `--digest-only` rejects the combination |
-| Output | Deterministic text or structured JSON counts and 1-based inventory-entry ordinals |
+| Output | Deterministic text or structured JSON counts and 1-based inventory-entry ordinals; opt-in fixed guidance and local byte fingerprints |
 | Boundaries | 1 MiB input, 10,000 entries, max structural depth 8, max reference 512 ASCII characters, max reported findings 1–1000 |
 | Dependencies | Python standard library only |
 | Side effects | Reads only the explicit inventory; reports to stdout/stderr; no automatic writes |
@@ -148,6 +148,8 @@ The first synthetic inventory satisfies the registered digest-only policy. The s
 | `--digest-only` | Reject tag+digest forms |
 | `--require-explicit-registry` | Reject otherwise passing pins that use an implicit registry |
 | `--consistent-tag-digests` | Reject conflicting accepted digests for the exact literal name:tag and algorithm |
+| `--include-evidence` | Include SHA-256 fingerprint and byte count of the exact bounded local inventory |
+| `--explain-findings` | Include fixed, sanitized local-review guidance for displayed findings |
 | `--format text\|json` | Output format |
 | `--report-limit 1..1000` | Maximum ordinal detail (default 100); totals unaffected |
 | `--help` / `--version` | Usage / version |
@@ -168,7 +170,7 @@ The failing synthetic inventory has eight entries: one passes the default SHA-25
 python oci_reference_audit.py examples/findings.json --format json --report-limit 2
 ```
 
-JSON report v5 is emitted even when optional policies are off. It adds `allowed_repository_prefix_count` and the `REPOSITORY_PREFIX_NOT_ALLOWED` count to v4; consumers should check `report_version`. JSON report v5 has these fixed keys: `report_version`, `tool_version`, `policy`, `entries`, `passing`, `failing`, `counts` (every code, including zero counts), `findings` (only failing entries and their ordinal/code), and `omitted_findings`. The exact same input and policy produce identical reports. Reports intentionally omit the file path, image reference, digest and registry, even when a malformed entry contains unexpected text.
+JSON report v5 remains the default contract (including existing optional classification policies). Explicit review-context options below select report v6. It adds `allowed_repository_prefix_count` and the `REPOSITORY_PREFIX_NOT_ALLOWED` count to v4; consumers should check `report_version`. JSON report v5 has these fixed keys: `report_version`, `tool_version`, `policy`, `entries`, `passing`, `failing`, `counts` (every code, including zero counts), `findings` (only failing entries and their ordinal/code), and `omitted_findings`. The exact same input and policy produce identical reports. Reports intentionally omit the file path, image reference, image digest and registry, even when a malformed entry contains unexpected text. Optional evidence identifies local inventory bytes only, not an image digest.
 
 ## Safe operation and limitations
 
@@ -215,3 +217,13 @@ This is an independently written conservative audit, informed by the public spec
 ## Project
 
 Ayamil Defense is the defensive-security engineering arm of [Ayamil Coders](https://ayamilcoders.com/). This program is limited to explicit local declarative inventory inspection.
+
+## Optional review context (v1.5.0)
+
+```sh
+python oci_reference_audit.py examples/findings.json --include-evidence --explain-findings --format json --report-limit 3
+```
+
+`--include-evidence` records the SHA-256 fingerprint and byte count of the exact bounded local inventory read for that audit, including BOM or line endings. JSON report v6 adds `evidence` (algorithm, basis, bytes, sha256). `--explain-findings` attaches one fixed, sanitized `advice` string per displayed failing ordinal; it never interpolates names, registry values, paths, image digests or replacement references. Either option selects JSON v6; text output supports both. Neither changes policy classification, counts, detail cap, or exit status. No evidence is emitted for invalid/incomplete input. Standalone 64- or 128-character raw hexadecimal identifiers and recognized bare digest forms are outside the supported named-reference subset, even under the registered policy.
+
+This fingerprint binds only to the local inventory bytes that were read. It is not an image signature, provenance statement or verification of registry contents, and may correlate with known inventory files. Keep optional evidence private, and use the same policy flags when comparing reports. No second input read, registry contact, reference resolution, execution or alteration occurs.

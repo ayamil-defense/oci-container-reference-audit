@@ -2,6 +2,11 @@
 
 All notable changes are documented here.
 
+## 1.5.0 · 2027-01-02
+- Add opt-in local raw-inventory byte count and SHA-256 fingerprint plus fixed sanitized finding review guidance. Either flag selects report v6; default v5, classification, counts, cap and exit semantics remain unchanged.
+- Reject standalone raw 128-character hexadecimal identifiers as well as existing 64-character and recognized bare digest forms in the conservative named-reference subset.
+- Add synthetic unit and CLI privacy, completeness, exact-byte and deterministic report regression tests; no registry access or execution.
+
 ## 1.4.0 · 2027-01-01
 - Add opt-in literal repository-prefix policy for exact names or slash-separated descendants, with strict bounded input and no policy-value or reference disclosure. Report v5 adds an aggregate policy count and one fixed failure code; default classification and exit semantics are unchanged.
 
